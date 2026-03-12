@@ -1,0 +1,21 @@
+name: demo_transfer
+steps:
+  - type: TransferFlask
+    flask_id: flask_1
+    from: Incubator_Slot_A
+    to: Mid_Above
+  - type: TransferFlask
+    flask_id: flask_1
+    from: Mid_Above
+    to: Microscope_Stage
+  - type: Wait
+    seconds: 2.0
+  - type: TransferFlask
+    flask_id: flask_1
+    from: Microscope_Stage
+    to: Mid_Above
+  - type: TransferFlask
+    flask_id: flask_1
+    from: Mid_Above
+    to: Incubator_Slot_A
+

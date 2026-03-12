@@ -1,0 +1,41 @@
+stations:
+  - name: Incubator_Slot_A
+    frame: base_link
+    pose:
+      x: 1.0
+      y: -0.35
+      z: 0.35
+      qx: 0.0
+      qy: 1.0
+      qz: 0.0
+      qw: 0.0
+    approach_offset_z: 0.08
+
+  - name: Mid_Above
+    frame: base_link
+    pose:
+      x: 1.0
+      y: 0.0
+      z: 0.6
+      qx: 0.0
+      qy: 1.0
+      qz: 0.0
+      qw: 0.0
+    approach_offset_z: 0.08
+
+  - name: Microscope_Stage
+    frame: base_link
+    pose:
+      x: 1.0
+      y: 0.35
+      z: 0.35
+      qx: 0.0
+      qy: 1.0
+      qz: 0.0
+      qw: 0.0
+    approach_offset_z: 0.08
+
+flasks:
+  - id: flask_1
+    station: Incubator_Slot_A
+
