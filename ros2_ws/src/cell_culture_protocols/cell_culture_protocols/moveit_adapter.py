@@ -175,10 +175,82 @@ class MoveIt2Adapter(RobotAdapter):
             )
 
     def transfer_flask(self, flask_id: str, from_station: str, to_station: str) -> None:
+        """Transfer using an up–across–down pattern with multiple waypoints.
+
+        Pattern (all in the station frame, typically base_link):
+          from -> from_up -> corridor_up -> to_up -> to
+        This is closer to how industrial cells are programmed in practice and
+        tends to avoid singular/awkward configurations.
+        """
         from_s = self._world.get_station(from_station)
         to_s = self._world.get_station(to_station)
+
+        if from_s.frame != to_s.frame:
+            LOG.warning(
+                "transfer_flask: station frames differ (%s vs %s), using from_station frame",
+                from_s.frame,
+                to_s.frame,
+            )
+        frame = from_s.frame
+
+        # Choose a clearance height comfortably above both stations.
+        clear_z = max(from_s.pose.z, to_s.pose.z) + 0.20
+
+        from_up = Station(
+            name=f"{from_station}_up",
+            frame=frame,
+            pose=Pose(
+                x=from_s.pose.x,
+                y=from_s.pose.y,
+                z=clear_z,
+                qx=from_s.pose.qx,
+                qy=from_s.pose.qy,
+                qz=from_s.pose.qz,
+                qw=from_s.pose.qw,
+            ),
+            approach_offset_z=0.0,
+        )
+        to_up = Station(
+            name=f"{to_station}_up",
+            frame=frame,
+            pose=Pose(
+                x=to_s.pose.x,
+                y=to_s.pose.y,
+                z=clear_z,
+                qx=to_s.pose.qx,
+                qy=to_s.pose.qy,
+                qz=to_s.pose.qz,
+                qw=to_s.pose.qw,
+            ),
+            approach_offset_z=0.0,
+        )
+        corridor_up = Station(
+            name=f"corridor_{from_station}_to_{to_station}",
+            frame=frame,
+            pose=Pose(
+                x=(from_up.pose.x + to_up.pose.x) / 2.0,
+                y=(from_up.pose.y + to_up.pose.y) / 2.0,
+                z=clear_z,
+                qx=from_s.pose.qx,
+                qy=from_s.pose.qy,
+                qz=from_s.pose.qz,
+                qw=from_s.pose.qw,
+            ),
+            approach_offset_z=0.0,
+        )
+
         LOG.info("MoveIt: moving to %s to pick flask %s", from_station, flask_id)
         self._move_to_station(from_s)
+
+        LOG.info("MoveIt: moving to %s (up)", from_up.name)
+        self._move_to_station(from_up)
+
+        LOG.info("MoveIt: moving via corridor between %s and %s", from_station, to_station)
+        self._move_to_station(corridor_up)
+
+        LOG.info("MoveIt: moving to %s (up)", to_up.name)
+        self._move_to_station(to_up)
+
         LOG.info("MoveIt: moving to %s to place flask %s", to_station, flask_id)
         self._move_to_station(to_s)
 

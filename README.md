@@ -2,7 +2,7 @@
 
 This repository contains a ROS 2 Humble, simulation-first stack for automating T-flask workflows with a UR arm and Robotiq gripper. The environment is designed to run entirely inside Docker with an internal conda environment so that the host OS remains clean and the same container layout can later be used on NVIDIA Jetson Orin.
 
-#### Quick start (development on x86)
+#### Quick start (development on x86/Linux)
 
 - **1. Build the Docker image**
   - From the project root:
@@ -10,42 +10,63 @@ This repository contains a ROS 2 Humble, simulation-first stack for automating T
 
 - **2. Start a development container**
   - Mount the local workspace into `/ros2_ws`:
-    - `docker run -it --rm -v "$(pwd)/ros2_ws:/ros2_ws" cellculture-ros:humble`
+    - `docker run -it --rm -v "$(pwd)/ros2_ws:/ros2_ws" --name cellculture_dev cellculture-ros:humble`
   - Inside the container, the `cellculture-ros` conda environment and ROS 2 Humble are preconfigured by the entrypoint.
 
-- **3. Initialize the ROS 2 workspace**
+- **3. Build and overlay the ROS 2 workspace**
   - Inside the container:
-    - `mkdir -p /ros2_ws/src`
-    - `cd /ros2_ws && colcon build` (after the ROS 2 packages in `src/` are created)
+    - `cd /ros2_ws`
+    - `./dev_build_and_source.sh`
 
 #### Running the demo protocol (logic-only, no ROS)
 
-- On the host (or inside the container with the conda env active), you can exercise the protocol engine without ROS:
-  - `python -m cell_culture_protocols.cli --world ros2_ws/src/cell_culture_protocols/config/world_example.yaml --protocol ros2_ws/src/cell_culture_protocols/protocols/demo_transfer.yaml`
+- Inside the container (no Gazebo/MoveIt required), you can exercise the protocol engine with the NoOp adapter:
+  - `cd /ros2_ws`
+  - `python -m cell_culture_protocols.cli --world src/cell_culture_protocols/config/world_example.yaml --protocol src/cell_culture_protocols/protocols/demo_transfer.yaml`
 
-This uses the `NoOpAdapter` to log the steps and world updates, acting as a minimal end-to-end demo for the hackathon.
+This uses the `NoOpAdapter` to log the steps and world updates, acting as a minimal end-to-end demo.
 
-#### Running with MoveIt 2 (sim adapter)
+#### Running with MoveIt 2 (sim adapter + planning scene)
 
-To drive the robot in simulation (Gazebo + UR + MoveIt 2), the move_group node must be running first.
+To drive the robot in simulation (Gazebo + UR + MoveIt 2) with a realistic planning scene (table, floor, back wall):
 
 1. **Terminal 1 – start the sim and move_group**  
-   Inside the container (or on a machine with ROS 2 Humble and `ur_simulation_gz` installed):
+   Inside the container:
    ```bash
-   source /opt/ros/humble/setup.bash
-   ros2 launch ur_simulation_gz ur_sim_control.launch.py ur_type:=ur10e
+   cd /ros2_ws
+   source install/setup.bash
+   ros2 launch ur_simulation_gz ur_sim_moveit.launch.py ur_type:=ur10e
    ```
-   (Adjust the launch pkg/args if your setup uses a different UR type or MoveIt config.)
 
-2. **Terminal 2 – run the protocol with the sim adapter**  
-   In a second terminal (same container or same ROS 2 network):
+2. **Terminal 2 – add table/floor/back-wall to the planning scene**  
+   In another shell attached to the same container:
    ```bash
+   docker exec -it cellculture_dev bash
    cd /ros2_ws && source install/setup.bash
+   python -m cell_culture_protocols.add_table_to_scene \
+     --frame base_link \
+     --size-x 1.0 --size-y 1.0 --size-z 0.05 \
+     --center-x 1.0 --center-y 0.0 --center-z 0.28
+   ```
+
+3. **Terminal 2 – (optional) visualize station poses**  
+   Still in Terminal 2:
+   ```bash
+   cd /ros2_ws
+   python -m cell_culture_protocols.visualize_stations \
+     --world src/cell_culture_protocols/config/world_example.yaml
+   ```
+   In RViz, add a `MarkerArray` display on `/station_markers` to see pick/place/mid poses.
+
+4. **Terminal 2 – run the protocol with the sim adapter**  
+   In the same shell (after the table has been added):
+   ```bash
+   cd /ros2_ws
    python -m cell_culture_protocols.cli --adapter sim \
      --world src/cell_culture_protocols/config/world_example.yaml \
      --protocol src/cell_culture_protocols/protocols/demo_transfer.yaml
    ```
-   Optional: `--move-action`, `--planning-group` (defaults: `/move_action`, `ur_manipulator`) if your move_group uses different names.
+   The adapter uses an up–corridor–up–down pattern and MoveIt plans motions that respect the table, floor, and back wall.
 
 #### Jetson Orin / ARM64 notes
 
